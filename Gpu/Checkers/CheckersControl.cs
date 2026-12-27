@@ -33,6 +33,14 @@ public sealed class CheckersControl : AngleControl
 
     private uint _pieceProgram;
     private uint _boardProgram;
+    private uint _hintProgram;
+    private uint _hintVao, _hintVbo, _hintEbo;
+    private int _hintIndexCount;
+    private int _hintViewProjLocation;
+    private int _hintCenterLocation;
+    private int _hintRadiusLocation;
+    private int _hintColorLocation;
+    private int _hintTimeLocation;
     private uint _sphereVao, _sphereVbo, _sphereEbo;
     private uint _boardVao, _boardVbo, _boardEbo;
     private uint _instanceVbo;
@@ -65,10 +73,11 @@ public sealed class CheckersControl : AngleControl
     private readonly List<int> _moveTargets = new();
     private Faction _currentTurn = Faction.Red;
 
+    // 6 阵营主色：高饱和、彼此区分明显（红/橙/黄/绿/青/紫）
     private static readonly Vector4[] FactionColors =
     [
-        new(0.95f, 0.30f, 0.32f, 0f), new(0.98f, 0.62f, 0.20f, 0f), new(0.95f, 0.88f, 0.25f, 0f),
-        new(0.35f, 0.85f, 0.45f, 0f), new(0.30f, 0.75f, 0.95f, 0f), new(0.70f, 0.45f, 0.95f, 0f)
+        new(0.86f, 0.14f, 0.20f, 0f), new(0.95f, 0.45f, 0.08f, 0f), new(0.92f, 0.78f, 0.10f, 0f),
+        new(0.16f, 0.68f, 0.28f, 0f), new(0.10f, 0.55f, 0.86f, 0f), new(0.52f, 0.28f, 0.82f, 0f)
     ];
 
     public CheckersControl()
@@ -154,6 +163,9 @@ public sealed class CheckersControl : AngleControl
     public void EndOrbit() => _orbiting = false;
 
     public void OnWheel(float deltaY) => _camera.Zoom(deltaY > 0 ? 1f : -1f);
+
+    /// <summary>测试/调试用：直接选中指定棋子（等价于点击到该棋子）。</summary>
+    public void SelectForTest(int pieceIndex) => SelectOrMove(pieceIndex, -1);
 
     // ── 左键拾取 ────────────────────────────────────────────────
 
@@ -387,6 +399,38 @@ public sealed class CheckersControl : AngleControl
         _boardViewProjLocation = Gles.GetUniformLocation(_boardProgram, "uViewProj");
         _boardLightLocation = Gles.GetUniformLocation(_boardProgram, "uLightDir");
 
+        _hintProgram = BuildHintProgram();
+        _hintViewProjLocation = Gles.GetUniformLocation(_hintProgram, "uViewProj");
+        _hintCenterLocation = Gles.GetUniformLocation(_hintProgram, "uCenter");
+        _hintRadiusLocation = Gles.GetUniformLocation(_hintProgram, "uRadius");
+        _hintColorLocation = Gles.GetUniformLocation(_hintProgram, "uColor");
+        _hintTimeLocation = Gles.GetUniformLocation(_hintProgram, "uTime");
+
+        var (ringVerts, ringIndices) = BoardGeometry.BuildRing(0.78f, 1.0f, 32);
+        _hintIndexCount = ringIndices.Length;
+        unsafe
+        {
+            uint vao = 0;
+            Gles.GenVertexArrays(1, &vao);
+            _hintVao = vao;
+            Gles.BindVertexArray(_hintVao);
+            uint vbo = 0;
+            Gles.GenBuffers(1, &vbo);
+            _hintVbo = vbo;
+            Gles.BindBuffer(Gles.ARRAY_BUFFER, _hintVbo);
+            fixed (float* p = ringVerts)
+                Gles.BufferData(Gles.ARRAY_BUFFER, (IntPtr)(ringVerts.Length * sizeof(float)), p, Gles.STATIC_DRAW);
+            uint ebo = 0;
+            Gles.GenBuffers(1, &ebo);
+            Gles.BindBuffer(Gles.ELEMENT_ARRAY_BUFFER, ebo);
+            fixed (uint* p = ringIndices)
+                Gles.BufferData(Gles.ELEMENT_ARRAY_BUFFER, (IntPtr)(ringIndices.Length * sizeof(uint)), p, Gles.STATIC_DRAW);
+            Gles.EnableVertexAttribArray(0);
+            Gles.VertexAttribPointer(0, 3, Gles.FLOAT, 0, 3 * sizeof(float), IntPtr.Zero);
+            Gles.BindVertexArray(0);
+            _hintEbo = ebo;
+        }
+
         // 实例数据来自规则引擎的初始布局。
         SyncInstances(cameraPos: _camera.Position);
     }
@@ -416,7 +460,15 @@ public sealed class CheckersControl : AngleControl
         }
         if (_pieceProgram != 0) Gles.DeleteProgram(_pieceProgram);
         if (_boardProgram != 0) Gles.DeleteProgram(_boardProgram);
-        _pieceProgram = _boardProgram = 0;
+        if (_hintProgram != 0) Gles.DeleteProgram(_hintProgram);
+        _pieceProgram = _boardProgram = _hintProgram = 0;
+        unsafe
+        {
+            uint[] hb = [_hintVbo, _hintEbo];
+            foreach (uint b in hb) { if (b != 0) { uint t = b; Gles.DeleteBuffers(1, &t); } }
+            if (_hintVao != 0) { uint t = _hintVao; Gles.DeleteVertexArrays(1, &t); }
+        }
+        _hintVao = _hintVbo = _hintEbo = 0;
         _sphereVao = _sphereVbo = _sphereEbo = _boardVao = _boardVbo = _boardEbo = _instanceVbo = 0;
     }
 
@@ -460,7 +512,7 @@ public sealed class CheckersControl : AngleControl
         float aspect = size.Height > 0 ? (float)size.Width / size.Height : 1f;
         Matrix4x4 viewProj = _camera.ViewProj(aspect);
         Vector3 cameraPos = _camera.Position;
-        Vector3 lightDir = Vector3.Normalize(new Vector3(0.45f, 0.85f, 0.55f));
+        Vector3 lightDir = Vector3.Normalize(new Vector3(0.55f, 0.62f, 0.42f));
 
         // Pass 1：棋盘底座（不透明，写深度，关闭混合）
         Gles.Enable(Gles.DEPTH_TEST);
@@ -474,6 +526,10 @@ public sealed class CheckersControl : AngleControl
         Gles.Uniform3f(_boardLightLocation, lightDir.X, lightDir.Y, lightDir.Z);
         Gles.BindVertexArray(_boardVao);
         Gles.DrawElements(Gles.TRIANGLES, _boardIndexCount, Gles.UNSIGNED_INT, IntPtr.Zero);
+
+        // Pass 1.5：落子提示环（选中棋子时显示在合法目标孔位上）
+        if (_selectedPiece >= 0 && _moveTargets.Count > 0)
+            DrawMoveHints(viewProj, elapsedSeconds);
 
         // 实例数据每帧按当前相机重排（远 → 近），保证半透明棋子混合顺序正确。
         SyncInstances(cameraPos);
@@ -509,6 +565,49 @@ public sealed class CheckersControl : AngleControl
         Gles.DepthMask(1);
         Gles.Disable(Gles.BLEND);
         _drawCalls = 1;
+    }
+
+    private void DrawMoveHints(Matrix4x4 viewProj, double elapsedSeconds)
+    {
+        Gles.Enable(Gles.DEPTH_TEST);
+        Gles.DepthMask(0);
+        Gles.Enable(Gles.BLEND);
+        Gles.BlendFunc(Gles.SRC_ALPHA, Gles.ONE_MINUS_SRC_ALPHA);
+        Gles.UseProgram(_hintProgram);
+        unsafe
+        {
+            Gles.UniformMatrix4fv(_hintViewProjLocation, 1, 0, (float*)&viewProj);
+        }
+        Gles.Uniform1f(_hintRadiusLocation, 0.42f);
+        Gles.Uniform3f(_hintColorLocation, 1.0f, 0.86f, 0.45f);
+        Gles.Uniform1f(_hintTimeLocation, (float)elapsedSeconds);
+        Gles.BindVertexArray(_hintVao);
+        foreach (int hole in _moveTargets)
+        {
+            Vector3 center = Board.AxialToWorld(hole == 0 ? 0 : 0, 0);
+            var (q, r) = _board.CoordOf(hole);
+            center = Board.AxialToWorld(q, r);
+            Gles.Uniform3f(_hintCenterLocation, center.X, Board.SurfaceY + 0.02f, center.Z);
+            Gles.DrawElements(Gles.TRIANGLES, _hintIndexCount, Gles.UNSIGNED_INT, IntPtr.Zero);
+        }
+        Gles.BindVertexArray(0);
+        Gles.DepthMask(1);
+        Gles.Disable(Gles.BLEND);
+    }
+
+    private static uint BuildHintProgram()
+    {
+        uint vs = Gles.BuildShader(Gles.VERTEX_SHADER, Shaders.HintVertex);
+        try
+        {
+            uint fs = Gles.BuildShader(Gles.FRAGMENT_SHADER, Shaders.HintFragment);
+            try
+            {
+                return Gles.BuildProgram(vs, fs, (0u, "aPos"));
+            }
+            finally { Gles.DeleteShader(fs); }
+        }
+        finally { Gles.DeleteShader(vs); }
     }
 
     private static uint BuildPiecesProgram()

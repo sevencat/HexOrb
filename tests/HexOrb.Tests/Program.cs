@@ -29,11 +29,6 @@ public static class Program
             GpuHeadlessSmoke.Run();
             return 0;
         }
-        if (args.Length > 0 && args[0] == "--capture")
-        {
-            HeadlessCaptureProbe.Run(args);
-            return 0;
-        }
         Console.WriteLine("== logic ==");
         BoardTests();
         GameTests();

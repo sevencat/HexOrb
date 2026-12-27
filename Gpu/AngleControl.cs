@@ -104,7 +104,7 @@ public class AngleControl : GpuControl
         Gles.DepthMask(1);
         Gles.Disable(Gles.CULL_FACE);
         Gles.Disable(Gles.BLEND);
-        Gles.ClearColor(0.04f, 0.06f, 0.12f, 1f);
+        Gles.ClearColor(0.07f, 0.09f, 0.14f, 1f);
         Gles.Clear(Gles.COLOR_BUFFER_BIT | Gles.DEPTH_BUFFER_BIT);
         OnDraw(angle, size, _elapsedSeconds);
         RenderCallback?.Invoke(angle, size, _elapsedSeconds);

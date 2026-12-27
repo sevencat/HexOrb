@@ -184,6 +184,16 @@ internal static unsafe class Gles
     [DllImport(Library, EntryPoint = "glDrawElementsInstanced", CallingConvention = CallingConvention.StdCall)]
     public static extern void DrawElementsInstanced(uint mode, int count, uint type, IntPtr indices, int instanceCount);
 
+    [DllImport(Library, EntryPoint = "glReadPixels", CallingConvention = CallingConvention.StdCall)]
+    public static extern void ReadPixels(int x, int y, int width, int height, uint format, uint type, IntPtr data);
+
+    [DllImport(Library, EntryPoint = "glPixelStorei", CallingConvention = CallingConvention.StdCall)]
+    public static extern void PixelStorei(uint pname, int param);
+
+    public const uint RGBA = 0x1908;
+    public const uint UNSIGNED_BYTE = 0x1401;
+    public const uint PACK_ALIGNMENT = 0x0D05;
+
     public static string GetStringValue(uint name)
     {
         IntPtr ptr = GetString(name);
