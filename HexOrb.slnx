@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/HexOrb.Tests/HexOrb.Tests.csproj" />
+  </Folder>
+  <Project Path="HexOrb.csproj" />
+</Solution>

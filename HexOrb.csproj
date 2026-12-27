@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+      HexOrb 桌面应用：AwAUI.Desktop.App + .awaui 标记编译器。
+      渲染基线来自 F:\test\App1：ANGLE（EGL + OpenGL ES 3.0，D3D11 后端）渲染到 DXGI 共享纹理，
+      再由 AwAUI 的 GpuSurface 合成。共享纹理与 AwAUI 设备必须位于同一 DXGI 适配器（LUID 匹配）。
+    -->
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <RootNamespace>HexOrb</RootNamespace>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- 排除测试工程源码（否则被默认 Compile 通配符当作应用源码编译，产生重复入口点）。 -->
+        <Compile Remove="tests\**\*.cs" />
+        <None Remove="tests\**" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="AwAUI.Desktop.App" Version="0.3.25"/>
+        <PackageReference Include="AwAUI.Markup" Version="0.3.25"/>
+        <PackageReference Include="Avalonia.Angle.Windows.Natives" Version="2.1.27548.20260419"/>
+    </ItemGroup>
+
+</Project>

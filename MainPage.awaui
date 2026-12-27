@@ -1,0 +1,170 @@
+@* HexOrb 主页面：ANGLE 控件的 GpuViewport 占据主体区域，下方是回合/状态/调试信息。
+   输入事件（右键 Orbit、滚轮缩放、左键选子/落子）由 CheckersControl 挂在 GpuViewport 上。 *@
+<div class="page">
+    <div class="header">
+        <text class="badge">AwAUI · ANGLE (EGL + OpenGL ES 3.0) · 3D 跳棋</text>
+        <text class="title">HexOrb</text>
+        <text class="hint">@Status</text>
+    </div>
+
+    <div class="viewportFrame">
+        <div class="viewport">@_checkers.Viewport</div>
+    </div>
+
+    <div class="controls">
+        <text class="turn" style="color:@TurnColor">@TurnText</text>
+        <text class="summary">@SelectionInfo</text>
+        <text class="summary">@AngleInfo</text>
+        <text class="summary">@DeviceInfo</text>
+    </div>
+</div>
+
+@code {
+    readonly CheckersControl _checkers = new();
+
+    [State] string AngleError { get; set; } = "";
+    [State] string AngleRenderer { get; set; } = "";
+    [State] string DeviceHex { get; set; } = "";
+    [State] string TurnText { get; set; } = "回合：Red";
+    [State] string TurnColor { get; set; } = "#b91c1c";
+    [State] string SelectionInfo { get; set; } = "未选中棋子";
+
+    public MainPage()
+    {
+        _checkers.Initialized += (_, _) =>
+        {
+            AngleRenderer = _checkers.Context?.Renderer ?? "";
+            DeviceHex = _checkers.NativeDeviceHandle.ToInt64().ToString("X");
+        };
+        _checkers.ContextReady += (_, _) => AngleRenderer = _checkers.Context?.Renderer ?? "";
+        _checkers.InitializationFailed += (_, e) => AngleError = e.Message;
+        _checkers.ContextLost += (_, _) => AngleRenderer = "";
+        _checkers.StateChanged += (_, _) => RefreshGameState();
+        RefreshGameState();
+    }
+
+    void RefreshGameState()
+    {
+        var turn = _checkers.CurrentTurn;
+        TurnText = _checkers.HasWinner ? $"获胜：{_checkers.WinnerText}" : $"回合：{turn}";
+        TurnColor = FactionColor(turn);
+        if (_checkers.SelectedPiece >= 0)
+        {
+            SelectionInfo = $"已选中 #{_checkers.SelectedPiece}（{_checkers.Game.GetPiece(_checkers.SelectedPiece).Faction}），"
+                + $"可落子 {_checkers.MoveTargets.Count} 处";
+        }
+        else
+        {
+            SelectionInfo = "未选中棋子";
+        }
+    }
+
+    static string FactionColor(Faction f) => f switch
+    {
+        Faction.Red => "#b91c1c",
+        Faction.Orange => "#c2410c",
+        Faction.Yellow => "#a16207",
+        Faction.Green => "#15803d",
+        Faction.Cyan => "#0e7490",
+        Faction.Blue => "#1d4ed8",
+        _ => "#334155"
+    };
+
+    [Computed] string Status => AngleError.Length > 0
+        ? $"ANGLE 初始化失败：{AngleError}"
+        : "右键拖拽旋转视角，滚轮缩放；左键选中棋子，再点空孔落子。";
+
+    [Computed] string AngleInfo => AngleRenderer.Length > 0
+        ? $"ANGLE GL_RENDERER = {AngleRenderer}"
+        : "等待 ANGLE 初始化…";
+
+    [Computed] string DeviceInfo => DeviceHex.Length > 0
+        ? $"D3D11 ID3D11Device = 0x{DeviceHex}"
+        : "等待 D3D11 设备初始化…";
+
+    protected override void OnUnmount()
+    {
+        _checkers.Dispose();
+        base.OnUnmount();
+    }
+}
+
+<style>
+    .page {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        width: 100%;
+        height: 100%;
+        padding: 16px;
+        background-color: var(--aw-bg, #f8fafc);
+        color: var(--aw-text, #0f172a);
+    }
+
+    .header {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        align-items: center;
+    }
+
+    .badge {
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #4338ca;
+        background-color: #eef2ff;
+    }
+
+    .title {
+        font-size: 24px;
+        font-weight: 700;
+    }
+
+    .hint {
+        font-size: 13px;
+        color: var(--aw-text-muted, #64748b);
+    }
+
+    .viewportFrame {
+        flex: 1 1 auto;
+        min-height: 480px;
+        width: 100%;
+        max-width: 1040px;
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid var(--aw-border, #cbd5e1);
+        background-color: #0a1020;
+    }
+
+    .viewport {
+        width: 100%;
+        height: 100%;
+        min-height: 480px;
+    }
+
+    .aw-gpu-viewport {
+        display: block;
+    }
+
+    .controls {
+        display: flex;
+        gap: 24px;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+    }
+
+    .turn {
+        font-size: 14px;
+        font-weight: 700;
+    }
+
+    .summary {
+        font-size: 12px;
+        color: var(--aw-text-muted, #64748b);
+    }
+</style>
