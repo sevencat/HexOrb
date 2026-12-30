@@ -427,3 +427,6 @@ FodyWeavers.xsd
 /AGENTS.md
 /.bdsharp
 /.codebuddy
+/App1/bin
+/App1/.idea
+/App1/dxvkdll
