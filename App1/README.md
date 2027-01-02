@@ -157,3 +157,34 @@ AwAUI 的 ID3D11Device（与 D3D11Control 相同的设备）
 - `Gpu/Vulkan/Shaders/cube.vert`、`cube.frag`：GLSL 450 源码
 - `Gpu/VulkanControl.cs`：D3D11 共享纹理创建、NT 句柄导入与 `GpuSurface.Present` 合成
 - `Gpu/VulkanSpinningCubeControl.cs`：原生 Vulkan 立方体示例
+
+## 液态玻璃 / 折射效果原理
+
+界面下方 `Gpu/LiquidGlassControl.cs` 继承 `Gpu/D3D11Control.cs`，在 AwAUI 的 `ID3D11Device` 上用一个全屏 Studio 风格像素着色器（`vs_4_0` + `ps_4_0`，运行时由 `D3DCompile` 编译）实时绘制动态背景和液态玻璃：一条缓慢浮动、呼吸的玻璃药丸，以及周围三颗漂浮的玻璃水珠。仍然走“共享 D3D11 纹理 → `GpuSurface` 合成”的零拷贝路径，没有额外设备或纹理。
+
+### 着色器做了什么
+
+1. **动态背景 `Background(q, t)`**：在高度归一化坐标（y ∈ [-0.5, 0.5]）中叠加渐变底色、4 个随时间移动的彩色高斯色团（蓝/品红/橙/紫）以及两组斜向移动条纹，条纹让折射扭曲一眼可见。
+2. **圆角盒 SDF `SdRoundBox`**：药丸是圆角矩形（半高 0.285、圆角 0.275，近似胶囊），水珠是 `halfSize = radius` 的圆形特例；`SdGradient` 用有限差分求 SDF 梯度 `g`（边缘法线方向）。
+3. **折射采样**：`sampleP = center + rel * 0.93 + g * bend * refr`。内部轻微放大（0.93），在宽度为 `0.62 * min(halfSize)` 的倒角带内 `bend = (1 - e)²` 从 1 衰减到 0，把背景采样点沿法线向外推，于是圆角边缘会“吸入”并挤压周围背景，呈现透镜/玻璃边缘的折射弯折；再叠加一点随时间变化的正弦微扰，让玻璃内部有轻微液态晃动。
+4. **色散与磨砂**：R/B 通道沿梯度偏移 `±ca` 采样（边缘最大、内部很小），产生可见的色边；每组通道再取 2~3 个偏移样本平均，形成轻微磨砂模糊。
+5. **高光与立体感**：
+   - 按倒角朝向与左上光源方向的点积叠加白色高光弧和右下冷色反光；
+   - 沿边缘的菲涅尔辉光和一条 1~2 像素的亮边；
+   - 一条随时间横向扫过的镜面高光带（sheen）；
+   - 顶部提亮、底部压暗的垂直光照渐变；
+   - 向下偏移的两层柔和投影（药丸和水珠都有）。
+6. **抗锯齿合成**：`alpha = 1 - smoothstep(-aa, aa, sd)` 在 SDF 边界做 1 像素多重采样式混合，玻璃与投影合成后输出不透明 RGBA8。
+
+### 动画与交互
+
+- 常量缓冲 `cbuffer Constants { float2 Resolution; float Time; float Pad; }` 每帧通过 `UpdateSubresource` 更新；`Time` 只在 `Paused == false` 时累加，因此“暂停旋转”也会暂停玻璃动画，“连续渲染：关”时仅在请求帧时推进。
+- “重置角度”同时调用 `ResetAnimation()` 把液态玻璃动画时间归零。
+- 顶点着色器不使用顶点缓冲，用 `SV_VertexID` 生成全屏三角形（`Draw(3)`，输入布局为 `null`）。
+
+### 相关文件
+
+- `Gpu/LiquidGlassControl.cs`：HLSL 全屏着色器、常量缓冲与动画时间管理
+- `Gpu/D3D11/D3D11Context.cs`：新增 `SetPixelConstantBuffer`（`PSSetConstantBuffers`, slot 16）与 `Draw`（slot 13）
+- `Gpu/D3D11/ComInterop.cs`：新增对应虚表索引
+- `MainPage.awaui`：三个视口下方新增液态玻璃面板，并接入暂停/重置/连续渲染控制

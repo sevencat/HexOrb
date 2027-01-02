@@ -24,6 +24,11 @@
             </div>
         </div>
 
+        <div class="glassPanel">
+            <text class="panelTitle">液态玻璃 · 实时折射（D3D11 全屏着色器：SDF 圆角盒 + 边缘折射 + 色散 + 动态高光）</text>
+            <div class="glass">@_glass.Viewport</div>
+        </div>
+
         <div class="controls">
             <Button Class="primary" @onclick="TogglePause">@PauseLabel</Button>
             <Button Class="ghost" @onclick="ResetRotation">重置角度</Button>
@@ -42,12 +47,14 @@
     readonly SpinningCubeControl _cube = new() { Width = 300, Height = 240 };
     readonly AngleSpinningCubeControl _angleCube = new() { Width = 300, Height = 240 };
     readonly VulkanSpinningCubeControl _vkCube = new() { Width = 300, Height = 240 };
+    readonly LiquidGlassControl _glass = new() { Width = 972, Height = 160 };
 
     [State] bool _pause;
     [State] bool _continuousRender = true;
     [State] string _initError = "";
     [State] string _angleError = "";
     [State] string _vulkanError = "";
+    [State] string _glassError = "";
     [State] string _deviceHex = "";
     [State] string _angleRenderer = "";
     [State] string _vulkanInfo = "";
@@ -68,6 +75,9 @@
         _vkCube.InitializationFailed += (_, e) => VulkanError = e.Message;
         _vkCube.RenderFailed += (_, e) => VulkanError = e.Message;
         _vkCube.ContextLost += (_, _) => VulkanInfo = "";
+
+        _glass.InitializationFailed += (_, e) => GlassError = e.Message;
+        _glass.Initialized += (_, _) => GlassError = "";
     }
 
     [Computed] string PauseLabel => Pause ? "继续旋转" : "暂停旋转";
@@ -78,7 +88,9 @@
             ? $"ANGLE 初始化失败：{AngleError}"
             : VulkanError.Length > 0
                 ? $"Vulkan 初始化失败：{VulkanError}"
-                : "左侧直接复用 AwAUI 的 ID3D11Device；中间经 ANGLE（EGL + OpenGL ES 2）；右侧原生 Vulkan 通过 D3D11 共享 NT 句柄渲染到共享纹理，三者都由 GpuSurface 合成，无 CPU 拷贝。";
+                : GlassError.Length > 0
+                    ? $"液态玻璃初始化失败：{GlassError}"
+                    : "左侧直接复用 AwAUI 的 ID3D11Device；中间经 ANGLE（EGL + OpenGL ES 2）；右侧原生 Vulkan 通过 D3D11 共享 NT 句柄渲染到共享纹理；下方液态玻璃是 D3D11 全屏着色器实时计算的折射效果，全部由 GpuSurface 合成，无 CPU 拷贝。";
     [Computed] string DeviceInfo => DeviceHex.Length > 0
         ? $"D3D11 ID3D11Device = 0x{DeviceHex}"
         : "等待 D3D11 设备初始化…";
@@ -98,6 +110,8 @@
         _angleCube.RequestNextFrameRendering();
         _vkCube.Paused = Pause;
         _vkCube.RequestNextFrameRendering();
+        _glass.Paused = Pause;
+        _glass.RequestNextFrameRendering();
     }
 
     void ToggleContinuous()
@@ -109,6 +123,8 @@
         _angleCube.RequestNextFrameRendering();
         _vkCube.ContinuousRendering = ContinuousRender;
         _vkCube.RequestNextFrameRendering();
+        _glass.ContinuousRendering = ContinuousRender;
+        _glass.RequestNextFrameRendering();
     }
 
     void ResetRotation()
@@ -119,6 +135,8 @@
         _angleCube.RequestNextFrameRendering();
         _vkCube.ResetRotation();
         _vkCube.RequestNextFrameRendering();
+        _glass.ResetAnimation();
+        _glass.RequestNextFrameRendering();
     }
 
     protected override void OnUnmount()
@@ -126,6 +144,7 @@
         _cube.Dispose();
         _angleCube.Dispose();
         _vkCube.Dispose();
+        _glass.Dispose();
         base.OnUnmount();
     }
 }
@@ -210,6 +229,21 @@
 
     .aw-gpu-viewport {
         display: block;
+    }
+
+    .glassPanel {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .glass {
+        width: 972px;
+        height: 160px;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid var(--aw-border, #cbd5e1);
+        background-color: #0a1020;
     }
 
     .controls {

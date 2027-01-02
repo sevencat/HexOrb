@@ -221,6 +221,8 @@ internal static class VTable
         public const int PSSetShader = 9;
         public const int VSSetShader = 11;
         public const int DrawIndexed = 12;
+        public const int Draw = 13;
+        public const int PSSetConstantBuffers = 16;
         public const int IASetInputLayout = 17;
         public const int IASetVertexBuffers = 18;
         public const int IASetIndexBuffer = 19;

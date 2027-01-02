@@ -419,6 +419,12 @@ public sealed unsafe class D3D11Context : IDisposable
     public void SetConstantBuffer(IntPtr buffer, int slot = 0)
         => Com.Invoke(Context, VTable.Context.VSSetConstantBuffers, (IntPtr)slot, (IntPtr)1, (IntPtr)(&buffer));
 
+    public void SetPixelConstantBuffer(IntPtr buffer, int slot = 0)
+        => Com.Invoke(Context, VTable.Context.PSSetConstantBuffers, (IntPtr)slot, (IntPtr)1, (IntPtr)(&buffer));
+
+    public void Draw(int vertexCount, int startVertex = 0)
+        => Com.Invoke(Context, VTable.Context.Draw, (IntPtr)vertexCount, (IntPtr)startVertex);
+
     public void UpdateBuffer(IntPtr buffer, ReadOnlySpan<byte> data)
     {
         fixed (byte* p = data)
